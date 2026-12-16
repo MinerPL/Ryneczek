@@ -87,7 +87,7 @@ async function closeTickets(client: Ryneczek, userId: string) {
 
 			await other
 				?.send({
-					content: `**Twój ticket został zamknięty**\n\nUżytkownik ${userInfo}, z którym prowadziłeś transakcję (**${sale.offert.hosting.name}**, ${sale.amount} wPLN), został zbanowany na serwerze. Nie wysyłaj mu żadnych pieniędzy ani wPLN.\n\nJeżeli zdążyłeś już coś wysłać, skontaktuj się z administracją.`,
+					content: `**Twój ticket został zamknięty**\n\nUżytkownik ${userInfo}, z którym prowadziłeś transakcję (**${sale.offert.hosting.name}**, ${sale.amount} wPLN), został zbanowany na serwerze. Nie wysyłaj mu żadnych pieniędzy ani wPLN.`,
 				})
 				.catch(() => null);
 
