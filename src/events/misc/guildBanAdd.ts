@@ -1,9 +1,13 @@
 import { GuildBan, Message } from "discord.js";
 import Ryneczek from "#client";
 import { Channel } from "#types/Config";
+import { closeUserDeals } from "#utils/closeUserDeals";
 import { fetchAllMessages } from "#utils/fetchAllMessages";
 
 export async function run(client: Ryneczek, member: GuildBan) {
+	// Not awaited, transcripts must not delay the message cleanup below
+	closeUserDeals(client, member.user.id, "ban").catch(console.error);
+
 	const channelsToCheck: Channel[] = client.config.channels.filter(
 		(channel) => channel.clear,
 	);

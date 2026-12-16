@@ -1,11 +1,20 @@
 import { ForumChannel, GuildMember, TextChannel } from "discord.js";
 import Ryneczek from "#client";
-import { CloseOffert } from "#utils/CloseOffert";
+import { closeUserDeals } from "#utils/closeUserDeals";
 
 export async function run(client: Ryneczek, member: GuildMember) {
 	if (member.user.bot) {
 		return;
 	}
+
+	// A ban also emits this event, but it is handled by guildBanAdd
+	const banned = await member.guild.bans
+		.fetch({ user: member.id, force: true })
+		.catch(() => null);
+	if (!banned) {
+		await closeUserDeals(client, member.id, "leave").catch(console.error);
+	}
+
 	const channels = member.guild.channels.cache.filter(
 		(channel) => channel.parentId === client.config.offerts_category,
 	);
@@ -37,19 +46,6 @@ export async function run(client: Ryneczek, member: GuildMember) {
 			await (channel as TextChannel).bulkDelete(
 				messages.filter((message) => message.author.id === member.id),
 			);
-		}
-	}
-
-	const userOfferts = await client.prisma.offerts.findMany({
-		where: {
-			userId: member.user.id,
-		},
-	});
-
-	if (userOfferts.length) {
-		for (const offert of userOfferts) {
-			const channel = client.channels.cache.get(offert.channelId);
-			await CloseOffert(client, channel, offert);
 		}
 	}
 }
