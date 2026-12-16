@@ -6,7 +6,7 @@ import { fetchAllMessages } from "#utils/fetchAllMessages";
 
 export async function run(client: Ryneczek, member: GuildBan) {
 	// Not awaited, transcripts must not delay the message cleanup below
-	closeUserDeals(client, member.user.id, "ban").catch(console.error);
+	closeUserDeals(client, member.user.id).catch(console.error);
 
 	const channelsToCheck: Channel[] = client.config.channels.filter(
 		(channel) => channel.clear,

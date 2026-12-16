@@ -2,25 +2,14 @@ import { GuildTextBasedChannel, RESTJSONErrorCodes } from "discord.js";
 import Ryneczek from "#client";
 import { archiveTicket } from "#utils/archiveTicket";
 
-export type RemovalReason = "ban" | "leave";
-
-const reasonText: Record<RemovalReason, string> = {
-	ban: "został zbanowany na serwerze",
-	leave: "opuścił serwer",
-};
-
-/** Removes the offers and closes the tickets of a user who was banned or left. */
-export async function closeUserDeals(
-	client: Ryneczek,
-	userId: string,
-	reason: RemovalReason,
-) {
+/** Removes the offers and closes the tickets of a banned user. */
+export async function closeUserDeals(client: Ryneczek, userId: string) {
 	// Offers go first, so nobody opens a new ticket while the old ones are being closed
 	await removeOffers(client, userId);
-	await closeTickets(client, userId, reason);
+	await closeTickets(client, userId);
 }
 
-async function removeOffers(client: Ryneczek, userId: string) {
+export async function removeOffers(client: Ryneczek, userId: string) {
 	const offers = await client.prisma.offerts.findMany({
 		where: {
 			userId,
@@ -49,11 +38,7 @@ async function removeOffers(client: Ryneczek, userId: string) {
 	}
 }
 
-async function closeTickets(
-	client: Ryneczek,
-	userId: string,
-	reason: RemovalReason,
-) {
+async function closeTickets(client: Ryneczek, userId: string) {
 	const sales = await client.prisma.sales.findMany({
 		where: {
 			isClosed: false,
@@ -102,7 +87,7 @@ async function closeTickets(
 
 			await other
 				?.send({
-					content: `**Twój ticket został zamknięty**\n\nUżytkownik ${userInfo}, z którym prowadziłeś transakcję (**${sale.offert.hosting.name}**, ${sale.amount} wPLN), ${reasonText[reason]}. Nie wysyłaj mu żadnych pieniędzy ani wPLN.\n\nJeżeli zdążyłeś już coś wysłać, skontaktuj się z administracją.`,
+					content: `**Twój ticket został zamknięty**\n\nUżytkownik ${userInfo}, z którym prowadziłeś transakcję (**${sale.offert.hosting.name}**, ${sale.amount} wPLN), został zbanowany na serwerze. Nie wysyłaj mu żadnych pieniędzy ani wPLN.\n\nJeżeli zdążyłeś już coś wysłać, skontaktuj się z administracją.`,
 				})
 				.catch(() => null);
 
@@ -114,7 +99,7 @@ async function closeTickets(
 			const archived = await archiveTicket(client, {
 				channel,
 				sale,
-				closedBy: `Automatycznie, użytkownik <@${userId}> ${reasonText[reason]}`,
+				closedBy: `Automatycznie, użytkownik <@${userId}> został zbanowany`,
 				amount: 0,
 			});
 
