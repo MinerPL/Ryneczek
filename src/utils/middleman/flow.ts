@@ -41,6 +41,53 @@ export async function startPayout(
 	await sendPanel(client, await client.middleman.get(deal.id));
 }
 
+/**
+ * Decides whether a banned user's ticket must stay open. Deals without wPLN are
+ * cancelled, the others are frozen or left for staff.
+ */
+export async function keepTicketOnBan(
+	client: Ryneczek,
+	saleId: number,
+	userId: string,
+): Promise<boolean> {
+	const { middleman } = client;
+	let deal = await client.prisma.middlemanDeals.findFirst({
+		where: { saleId, state: { not: "CANCELLED" } },
+	});
+	if (!deal) {
+		return false;
+	}
+	// The watcher closes these tickets with the correct result.
+	if (["COMPLETED", "REFUNDED"].includes(deal.state)) {
+		return true;
+	}
+
+	const early = ["TERMS", "SELLER_APPROVAL"].includes(deal.state);
+	try {
+		if (early) {
+			await middleman.cancel(deal, BOT_ACTOR);
+			return false;
+		}
+		if (["FUNDED", "PAYING", "PAID"].includes(deal.state)) {
+			deal = await middleman.move(deal, [deal.state], "DISPUTED", BOT_ACTOR);
+			await sendPanel(client, deal);
+		}
+	} catch (error) {
+		// Someone changed the deal in the meantime, so staff have to check it.
+		if (!(error instanceof DealError)) {
+			throw error;
+		}
+	}
+	await (await dealChannel(client, deal))?.send({
+		content: `⚠️ <@&${client.config.admin_role}> Użytkownik <@${userId}> został zbanowany w trakcie transakcji middleman #${deal.id}. **Nie wysyłajcie mu żadnych pieniędzy ani wPLN.** Kanał zostaje otwarty, dopóki administracja nie zakończy transakcji.`,
+		allowedMentions: {
+			roles: [client.config.admin_role],
+			users: [deal.buyerId, deal.sellerId],
+		},
+	});
+	return true;
+}
+
 async function tick(client: Ryneczek) {
 	for (const deal of await client.middleman.settlePayouts()) {
 		await sendPanel(client, deal);

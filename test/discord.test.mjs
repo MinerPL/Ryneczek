@@ -15,6 +15,7 @@ import { run as mail } from "../dist/events/agents/mail.js";
 import { run as click } from "../dist/interactions/mm.js";
 import { run as request } from "../dist/interactions/request.js";
 import { run as confirm } from "../dist/interactions/transfer.js";
+import { closeUserDeals } from "../dist/utils/closeUserDeals.js";
 
 const dir = mkdtempSync(join(tmpdir(), "middleman-ui-"));
 const file = join(dir, "test.db");
@@ -391,5 +392,94 @@ test("SkillHost links are posted only for transfers ordered through the bot", as
 		assert.ok(notified.join().includes("potwierdz_transfer"));
 	} finally {
 		client.middleman = middleman;
+	}
+});
+
+test("a ban never closes a ticket while the middleman holds wPLN", async () => {
+	const seller = "777777777777777777";
+	const { channels, users } = client;
+	const fetched = [];
+	client.users = { cache: new Map(), fetch: async () => null };
+	client.channels = {
+		cache: { get: () => undefined },
+		fetch: async (id) => {
+			fetched.push(id);
+			return channel;
+		},
+	};
+	try {
+		const make = async (state) =>
+			prisma.sales.create({
+				data: {
+					buyerId: "888888888888888888",
+					amount: 50,
+					channelId: `ban-${state}`,
+					isDone: false,
+					offert: {
+						create: {
+							messageId: `ban-${state}`,
+							channelId: "offer",
+							userId: seller,
+							exchange: 2,
+							count: 50,
+							paymentMethod: "BLIK",
+							verifiedCount: false,
+							sold: true,
+							hosting: { create: { hosting_id: "pshost", name: "psHost" } },
+						},
+					},
+					...(state === "NONE"
+						? {}
+						: {
+								deals: {
+									create: {
+										channelId: `ban-${state}`,
+										provider: "pshost",
+										automatic: true,
+										state,
+										sellerId: seller,
+										buyerId: "888888888888888888",
+										amount: 5000,
+										depositAmount: 5001,
+										price: 2500,
+									},
+								},
+							}),
+				},
+			});
+		const expected = {
+			NONE: [true, null],
+			CANCELLED: [true, "CANCELLED"],
+			TERMS: [true, "CANCELLED"],
+			SELLER_APPROVAL: [true, "CANCELLED"],
+			DEPOSIT: [false, "DEPOSIT"],
+			DEPOSIT_REVIEW: [false, "DEPOSIT_REVIEW"],
+			FUNDED: [false, "DISPUTED"],
+			PAYING: [false, "DISPUTED"],
+			PAID: [false, "DISPUTED"],
+			DISPUTED: [false, "DISPUTED"],
+			PAYOUT_READY: [false, "PAYOUT_READY"],
+			PAYOUT_SENT: [false, "PAYOUT_SENT"],
+			COMPLETED: [false, "COMPLETED"],
+			REFUNDED: [false, "REFUNDED"],
+		};
+		const ids = {};
+		for (const state of Object.keys(expected)) {
+			ids[state] = (await make(state)).id;
+		}
+		sent.length = 0;
+		await closeUserDeals(client, seller);
+		for (const [state, [closed, after]] of Object.entries(expected)) {
+			const sale = await prisma.sales.findUnique({
+				where: { id: ids[state] },
+				include: { deals: true },
+			});
+			assert.equal(sale.isClosed, closed, state);
+			assert.equal(sale.deals[0]?.state ?? null, after, state);
+		}
+		assert.equal(sent.filter((m) => m.includes("zbanowany")).length, 8);
+	} finally {
+		client.channels = channels;
+		client.users = users;
 	}
 });
