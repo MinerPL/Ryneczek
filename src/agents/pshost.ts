@@ -10,13 +10,13 @@ export default abstract class PsHost {
 		if (!content) {
 			throw new Error("Received new psHost mail with no content");
 		}
-    const incomingData = content.match(/kwoty\s+(\d+)\s+wPLN.*?użytkownika\\n(\S+)\./);
+    const incomingData = content.match(/kwoty\s+(\d+(?:[.,]\d+)?)\s+wPLN.*?użytkownika\\n(\S+)\./);
     if (!incomingData) {
       throw new Error(
         "Failed to parse psHost incoming data from notification",
       );
     }
-    const amount = parseFloat(incomingData[1]);
+    const amount = parseFloat(incomingData[1].replace(",", "."));
     const account = incomingData[2];
     if (!amount || !account) {
       throw new Error(
@@ -37,13 +37,13 @@ export default abstract class PsHost {
     if (!content) {
       throw new Error("Received new psHost mail with no content");
     }
-    const incomingData = content.match(/kwoty\s+(\d+)\s+wPLN.*?użytkownika.*?\\n\((\S+)\)/);
+    const incomingData = content.match(/kwoty\s+(\d+(?:[.,]\d+)?)\s+wPLN.*?użytkownika.*?\\n\((\S+)\)/);
     if (!incomingData) {
       throw new Error(
         "Failed to parse psHost incoming data from notification",
       );
     }
-    const amount = parseFloat(incomingData[1]);
+    const amount = parseFloat(incomingData[1].replace(",", "."));
     const account = incomingData[2];
     const acceptUrl = content.match(
       /\[(https:\/\/panel\.pshost\.pl\/wallet\/transferConfirm.*?)]/,

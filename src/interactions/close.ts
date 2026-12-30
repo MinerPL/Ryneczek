@@ -1,19 +1,16 @@
 import {
-	ActionRowBuilder,
-	ButtonBuilder,
 	ButtonInteraction,
-	ButtonStyle,
 	CheckboxBuilder,
 	GuildMemberRoleManager,
 	LabelBuilder,
 	MessageFlags,
 	ModalBuilder,
 	TextInputBuilder,
-	User,
 } from "discord.js";
 import { TextInputStyle } from "discord-api-types/v10";
 import Ryneczek from "#client";
-import { archiveTicket } from "#utils/archiveTicket";
+import { closeSale } from "#utils/closeSale";
+import { HELD_STATES } from "#utils/middleman/logic";
 
 export async function run(client: Ryneczek, interaction: ButtonInteraction) {
 	try {
@@ -25,6 +22,14 @@ export async function run(client: Ryneczek, interaction: ButtonInteraction) {
 			return interaction.reply({
 				content:
 					"Nie masz uprawnień do zamknięcia tej sprzedaży! Skontaktuj się z administratorem w celu zamknięcia sprzedaży.",
+				flags: MessageFlags.Ephemeral,
+			});
+		}
+
+		const deal = await client.middleman.active(interaction.channelId);
+		if (deal && [...HELD_STATES, "DEPOSIT"].includes(deal.state)) {
+			return interaction.reply({
+				content: `Nie można zamknąć kanału: transakcja middleman #${deal.id} jest w toku. Najpierw ją zakończ lub anuluj.`,
 				flags: MessageFlags.Ephemeral,
 			});
 		}
@@ -83,76 +88,21 @@ export async function run(client: Ryneczek, interaction: ButtonInteraction) {
 			}).catch(() => null);
 		}
 
-		const sale = await client.prisma.sales.findFirst({
-			where: {
-				channelId: interaction.channel.id,
-			},
-			include: {
-				offert: true,
-			},
-		});
-
-		if (!sale) {
+		const started = await client.middleman.active(interaction.channelId);
+		if (started && [...HELD_STATES, "DEPOSIT"].includes(started.state)) {
 			return modal.editReply({
-				content: "Nie znaleziono sprzedaży dla tego kanału!",
-			}).catch(() => null);
-		}
-
-		const archived = await archiveTicket(client, {
-			channel: interaction.channel,
-			sale,
-			closedBy: `<@${interaction.user.id}> (${interaction.user.id})`,
-			amount: sale.amount,
-		});
-
-		if (!archived) {
-			return modal.editReply({
-				content: "Nie można znaleźć kanału archiwizacji!",
+				content: "Transakcja middleman jest w toku. Nie można zamknąć kanału!",
 			});
 		}
-
-		const buyer: User | null =
-			client.users.cache.get(sale.buyerId) ||
-			(await client.users.fetch(sale.buyerId).catch(() => null));
-
-		await modal
-			.editReply({
-				content: "Transkrypt został wysłany do archiwum!",
-			})
-			.catch(() => null);
-
-		await client.prisma.sales.update({
-			where: {
-				id: sale.id,
-			},
-			data: {
-				isDone: transactionStatus,
-				realCount: transactionAmountFloat,
-				isClosed: true,
-			},
-		});
-
-		const components = [
-			new ActionRowBuilder<ButtonBuilder>().addComponents(
-				new ButtonBuilder()
-					.setLabel("Oceń transakcję")
-					.setStyle(ButtonStyle.Primary)
-					.setCustomId(`rate_${sale.id}`),
-			),
-		];
-
-		if (buyer) {
-			await buyer.createDM().catch(() => null);
-
-			await buyer
-				.send({
-					content: `**Potrzebna twoja opinia!**\n\nOceń swoją transakcję zakupu wPLN u użytkownika <@${sale.offert.userId}>.\n\nKliknij przycisk poniżej, aby ocenić transakcję.`,
-					components: components,
-				})
-				.catch(() => null);
+		if (started) {
+			await client.middleman.cancel(started, interaction.user.id);
 		}
 
-		await interaction.channel.delete();
+		await closeSale(client, interaction.channel, {
+			closedBy: interaction.user.id,
+			isDone: transactionStatus,
+			realCount: transactionAmountFloat,
+		});
 	} catch (e) {
 		console.log(e);
 		if (interaction.deferred || interaction.replied) {

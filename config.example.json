@@ -24,5 +24,13 @@
 		"autoReconnect": true,
 		"reconnectDelay": 15000
 	},
-	"notify_channel": ""
+	"notify_channel": "",
+	"api_keys": {
+		"pshost": "",
+		"skillhost": ""
+	},
+	"middleman": {
+		"pshost_unique_amounts": true,
+		"skillhost_unique_amounts": false
+	}
 }

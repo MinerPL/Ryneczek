@@ -35,4 +35,6 @@ export interface Config {
 	notify_channel: string;
 	public_opinion_channel: string;
 	opinions_validation: string;
+	api_keys?: { pshost?: string; skillhost?: string; [hosting: string]: string | undefined };
+	middleman?: { pshost_unique_amounts?: boolean; skillhost_unique_amounts?: boolean };
 }

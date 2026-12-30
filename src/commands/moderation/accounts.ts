@@ -7,6 +7,11 @@ import {
 	TextDisplayBuilder,
 } from "discord.js";
 import Ryneczek from "#client";
+import {
+	HOSTING_CHOICES,
+	HOSTINGS,
+	Provider,
+} from "#utils/middleman/hostings";
 
 export const data = {
 	...new SlashCommandBuilder()
@@ -18,24 +23,10 @@ export const data = {
 				.setName("hosting")
 				.setDescription("Hosting do którego chcesz wysłać informacje")
 				.setRequired(true)
-				.addChoices(
-					{ name: "SkillHost", value: "skillhost" },
-					{ name: "IceHost", value: "icehost" },
-					{ name: "IVHost", value: "ivhost" },
-					{ name: "psHost", value: "pshost" },
-					{ name: "Pukawka", value: "pukawka" }
-				),
+				.addChoices(...HOSTING_CHOICES),
 		)
 		.setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
 		.toJSON(),
-};
-
-const accounts = {
-	skillhost: "12556",
-	icehost: "ryneczek@minerpl.xyz",
-	ivhost: "3977",
-	pshost: "ryneczek@minerpl.xyz",
-	pukawka: "399606 (id) lub ryneczek (login)"
 };
 
 export async function run(
@@ -46,7 +37,7 @@ export async function run(
 
 	const container = new ContainerBuilder().addTextDisplayComponents(
 		new TextDisplayBuilder().setContent(
-			`W celu skorzystania z usługi Middleman środki należy przelać na konto o ID/Mailu \`${accounts[hosting]}\` w serwisie ${hosting}.`,
+			`W celu skorzystania z usługi Middleman środki należy przelać na konto o ID/Mailu \`${HOSTINGS[hosting as Provider].account}\` w serwisie ${hosting}.`,
 		),
 	);
 

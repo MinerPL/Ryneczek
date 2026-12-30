@@ -19,6 +19,7 @@ interface ArchiveTicketProps {
 	sale: {
 		id: number;
 		buyerId: string;
+		paymentMethod?: string | null;
 		offert: {
 			id: number;
 			userId: string;
@@ -71,7 +72,8 @@ export async function archiveTicket(
 		? `${buyer.username} (<@${buyer.id}>, ${buyer.id})`
 		: `Nie znaleziono użytkownika (<@${sale.buyerId}>, ${sale.buyerId})`;
 	const hostingInfo = hosting?.name ?? `ID ${sale.offert.hostingId}`;
-	const paymentMethod = sale.offert.paymentMethod || "Brak";
+	const paymentMethod =
+		sale.paymentMethod || sale.offert.paymentMethod || "Brak";
 
 	await archiveChannel.send({
 		flags: [MessageFlags.IsComponentsV2],

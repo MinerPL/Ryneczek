@@ -1,6 +1,7 @@
 import { GuildTextBasedChannel, RESTJSONErrorCodes } from "discord.js";
 import Ryneczek from "#client";
 import { archiveTicket } from "#utils/archiveTicket";
+import { keepTicketOnBan } from "#utils/middleman/flow";
 
 /** Removes the offers and closes the tickets of a banned user. */
 export async function closeUserDeals(client: Ryneczek, userId: string) {
@@ -58,6 +59,11 @@ async function closeTickets(client: Ryneczek, userId: string) {
 
 	for (const sale of sales) {
 		try {
+			// A middleman may still hold the wPLN, so staff have to finish the deal
+			if (await keepTicketOnBan(client, sale.id, userId)) {
+				continue;
+			}
+
 			// Claim the ticket, so that it is never processed twice
 			const { count } = await client.prisma.sales.updateMany({
 				where: { id: sale.id, isClosed: false },

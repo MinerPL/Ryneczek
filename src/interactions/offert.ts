@@ -142,10 +142,15 @@ export async function run(client: Ryneczek, interaction: ButtonInteraction) {
 			});
 		}
 
+		await client.prisma.offerts.update({
+			where: { id: offertOwner.id },
+			data: { count },
+		});
+
 		const container = OfferContainer({
 			dbHosting: hosting,
 			OfferDetails: {
-				user: interaction.user,
+				user: await client.users.fetch(offertOwner.userId),
 				newExchange: newExchange,
 				oldExchange: oldExchange,
 				methods: offertOwner.paymentMethod,
@@ -275,6 +280,9 @@ export async function run(client: Ryneczek, interaction: ButtonInteraction) {
 		const amount = Number(modal.fields.getTextInputValue("amount"));
 		const paymentMethod = modal.fields.getStringSelectValues("payment_method").join(', ')
 
+		const buyersDetails =
+			modal.fields.getTextInputValue("buyer_details")?.trim() || "Brak";
+
 		if (isNaN(amount) || amount <= 0) {
 			return modal.reply({
 				content: "Ilość musi być liczbą!",
@@ -327,6 +335,8 @@ export async function run(client: Ryneczek, interaction: ButtonInteraction) {
 				channelId: channel.id,
 				isDone: false,
 				isClosed: false,
+				buyerAccount: buyersDetails,
+				paymentMethod: paymentMethod,
 			},
 		});
 
@@ -338,8 +348,6 @@ export async function run(client: Ryneczek, interaction: ButtonInteraction) {
 			.catch(() => null);
 
 		const price = (amount / offertOwner.exchange).toFixed(2);
-		const buyersDetails =
-			modal.fields.getTextInputValue("buyer_details")?.trim() || "Brak";
 
 		const container = new ContainerBuilder()
 			.addTextDisplayComponents(

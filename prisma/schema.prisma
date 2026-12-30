@@ -63,8 +63,12 @@ model Sales {
   realCount Float    @default(0)
   createdAt DateTime @default(now())
 
-  offert   Offerts    @relation(fields: [offertId], references: [id])
+  buyerAccount  String?
+  paymentMethod String?
+
+  offert   Offerts          @relation(fields: [offertId], references: [id])
   Opinions Opinions[]
+  deals    MiddlemanDeals[]
 }
 
 model Suspicions {
@@ -92,4 +96,83 @@ model ReportCases {
 model Profile {
   userId        String  @id
   opinionThread String?
+}
+
+// All amounts are stored as integers in grosze.
+model MiddlemanDeals {
+  id               Int       @id @default(autoincrement())
+  saleId           Int
+  channelId        String
+  provider         String
+  automatic        Boolean
+  uniqueAmount     Boolean   @default(false)
+  state            String
+  sellerId         String
+  buyerId          String
+  /// What the buyer receives; depositAmount also includes the service fee.
+  amount           Int
+  depositAmount    Int
+  price            Int
+  paymentMethod    String?
+  payerName        String?
+  paymentDetails   String?
+  buyerAccount     String?
+  sellerAccount    String?
+  baselineBalance  Int?
+  baselineAt       DateTime?
+  payoutTarget     String?
+  /// Set only when staff replace the account agreed in the deal.
+  payoutAccount    String?
+  payoutBaselineAt DateTime?
+  payoutStartedAt  DateTime?
+  paidAt           DateTime?
+  finishedAt       DateTime?
+  createdAt        DateTime  @default(now())
+
+  sale   Sales             @relation(fields: [saleId], references: [id])
+  claims MiddlemanClaims[]
+  events MiddlemanEvents[]
+
+  @@index([channelId])
+  @@index([state])
+}
+
+// Every hosting transaction can be assigned to one deal only.
+model MiddlemanClaims {
+  id          Int      @id @default(autoincrement())
+  dealId      Int
+  fingerprint String   @unique
+  kind        String
+  createdAt   DateTime @default(now())
+
+  deal MiddlemanDeals @relation(fields: [dealId], references: [id])
+}
+
+/// Transfers ordered by staff with a chosen recipient. With a dealId, the row
+/// only replaces the payout account of that deal.
+model MiddlemanTransfers {
+  id          Int       @id @default(autoincrement())
+  dealId      Int?
+  adminId     String
+  provider    String
+  recipient   String
+  amount      Int
+  state       String    @default("DRAFT")
+  baselineAt  DateTime?
+  startedAt   DateTime?
+  fingerprint String?   @unique
+  createdAt   DateTime  @default(now())
+
+  @@index([state])
+}
+
+model MiddlemanEvents {
+  id        Int      @id @default(autoincrement())
+  dealId    Int
+  actorId   String
+  event     String
+  details   String?
+  createdAt DateTime @default(now())
+
+  deal MiddlemanDeals @relation(fields: [dealId], references: [id])
 }
