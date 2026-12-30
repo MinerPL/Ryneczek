@@ -15,16 +15,18 @@ import SkillHost from "#agents/skillhost";
 import Ryneczek from "#client";
 import { TransferData } from "#types/Agents";
 import PsHost from "#agents/pshost";
+import { HOSTINGS } from "#utils/middleman/hostings";
+import { toGrosze } from "#utils/middleman/logic";
 import {IncomingData} from "../../types/Agents.js";
 
 export async function run(client: Ryneczek, mail: ParsedMail) {
 	switch (mail.from?.text.toLowerCase()) {
-		case "SkillHost@skillhost.pl".toLowerCase(): {
-      if (mail?.subject !== "Transfer środków - SkillHost.PL") {
+		case '"SkillHost.PL" <noreply@skillhost.pl>'.toLowerCase(): {
+      if (mail?.subject !== "Potwierdź transfer środków na inne konto | SkillHost.PL") {
         break;
       }
 			const transferData = await SkillHost.parseTransferMail(mail);
-      await handleTransfer(client, transferData);
+      await handleApiTransfer(client, transferData);
 			break;
 		}
 		case '"IceHost.pl - Bezpieczny Hosting Gier" <no-reply@icehost.pl>'.toLowerCase(): {
@@ -44,13 +46,52 @@ export async function run(client: Ryneczek, mail: ParsedMail) {
         }
         case 'Wymagana akcja: Potwierdź przelew środków - psHost.pl'.toLowerCase(): {
           const transferData = await PsHost.parseTransferMail(mail);
-          await handleTransfer(client, transferData);
+          await handleApiTransfer(client, transferData);
           break;
         }
       }
     }
 	}
 }
+
+/** Links are posted only for payouts started by the bot with matching details. */
+const handleApiTransfer = async (client: Ryneczek, transferData: TransferData) => {
+  if (!transferData || !client.middleman.canAutomate(transferData.provider)) {
+    return handleTransfer(client, transferData);
+  }
+
+  const notifyChannel = client.channels.cache.get(
+    client.config.notify_channel,
+  ) as TextChannel;
+  const deal = await client.middleman.matchPayout(
+    transferData.provider,
+    transferData.account,
+    toGrosze(transferData.amount),
+  );
+
+  const transfer = deal
+    ? undefined
+    : await client.middleman.matchTransfer(
+        transferData.provider,
+        transferData.account,
+        toGrosze(transferData.amount),
+      );
+
+  if (!deal && !transfer) {
+    await notifyChannel.send({
+      content: `⚠️ <@&${client.config.admin_role}> Transfer ${HOSTINGS[transferData.provider].name} na **${transferData.amount} wPLN** do \`${transferData.account}\` nie pasuje do żadnej wypłaty middleman. Link został ukryty. Jeżeli nikt z administracji go nie zlecił, natychmiast zmieńcie klucz API i hasło.`,
+      allowedMentions: { roles: [client.config.admin_role] },
+    });
+    return;
+  }
+
+  await notifyChannel.send({
+    content: deal
+      ? `✅ Transfer pasuje do wypłaty middleman #${deal.id} (<#${deal.channelId}>).`
+      : `✅ Transfer zlecony komendą /transfer przez <@${transfer.adminId}>.`,
+  });
+  await handleTransfer(client, transferData);
+};
 
 const handleTransfer = async (client: Ryneczek, transferData: TransferData) => {
   if (!transferData) {

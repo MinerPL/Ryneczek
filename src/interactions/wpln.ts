@@ -186,7 +186,7 @@ Twoje pozostale oferty: ${userOfferts.map((o) => `<#${o.channelId}>`).join(", ")
 		)
 		.addTextDisplayComponents(
 			new TextDisplayBuilder().setContent(
-				"**Pamiętaj!** Usługa middlemana jest w pełni darmowa oraz jest realizowana przez administracje tego serwera na prywatnym kanale, zapewniając bezpieczeństwo dokonywanej transakcji.",
+				"**Pamiętaj!** Middleman działa na prywatnym kanale zakupu. Pomoc administratora jest darmowa, a automatyczny middleman może doliczyć sprzedającemu do 0.15 wPLN opłaty, zapewniając bezpieczeństwo dokonywanej transakcji.",
 			),
 		);
 

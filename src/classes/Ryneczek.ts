@@ -24,7 +24,10 @@ import config from "../../config.json" with { type: "json" };
 import HostingsCreateManyInput = Prisma.HostingsCreateManyInput;
 
 import * as Sentry from "@sentry/node";
+import PsHostApi from "#agents/pshostApi";
+import SkillHostApi from "#agents/skillhostApi";
 import ImapHandler from "#handlers/ImapHandler";
+import MiddlemanService from "#utils/middleman/service";
 
 const durations = {
 	ms: 1,
@@ -43,6 +46,7 @@ export default class Ryneczek extends Client {
 	interactions: Collection<string, InteractionType>;
 	config: Config;
 	prisma: PrismaClient;
+	middleman: MiddlemanService;
 	Sentry: Sentry.NodeClient;
 
 	constructor() {
@@ -80,6 +84,21 @@ export default class Ryneczek extends Client {
 		this.prisma = new PrismaClient({
 			adapter: new PrismaBetterSqlite3({ url: process.env.DATABASE_URL }),
 		});
+
+		const { pshost, skillhost } = this.config.api_keys ?? {};
+		const { pshost_unique_amounts, skillhost_unique_amounts } =
+			this.config.middleman ?? {};
+		this.middleman = new MiddlemanService(
+			this.prisma,
+			{
+				...(pshost ? { pshost: new PsHostApi(pshost) } : {}),
+				...(skillhost ? { skillhost: new SkillHostApi(skillhost) } : {}),
+			},
+			[
+				...((pshost_unique_amounts ?? true) ? ["pshost"] : []),
+				...(skillhost_unique_amounts ? ["skillhost"] : []),
+			],
+		);
 
 		await this.initHostings();
 		this.login(this.config.token).then(() => null);
