@@ -81,6 +81,18 @@ export default class Ryneczek extends Client {
 			this.Sentry = Sentry.init({
 				dsn: process.env.SENTRY_URL,
 				normalizeDepth: 10,
+				// Sentry 11 collects all of this by default, and it could include
+				// API keys, payment details or users' accounts.
+				dataCollection: {
+					userInfo: false,
+					cookies: false,
+					httpHeaders: { request: false, response: false },
+					httpBodies: [],
+					urlQueryParams: false,
+					databaseQueryData: false,
+					queues: false,
+					stackFrameVariables: false,
+				},
 			});
 		}
 
