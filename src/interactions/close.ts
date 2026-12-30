@@ -4,22 +4,16 @@ import {
 	ButtonInteraction,
 	ButtonStyle,
 	CheckboxBuilder,
-	ContainerBuilder,
-	FileBuilder,
 	GuildMemberRoleManager,
-	GuildTextBasedChannel,
 	LabelBuilder,
 	MessageFlags,
 	ModalBuilder,
-	SeparatorBuilder,
-	SeparatorSpacingSize,
-	TextDisplayBuilder,
 	TextInputBuilder,
 	User,
 } from "discord.js";
 import { TextInputStyle } from "discord-api-types/v10";
-import { createTranscript, ExportReturnType } from "discord-html-transcripts";
 import Ryneczek from "#client";
+import { archiveTicket } from "#utils/archiveTicket";
 
 export async function run(client: Ryneczek, interaction: ButtonInteraction) {
 	try {
@@ -104,95 +98,22 @@ export async function run(client: Ryneczek, interaction: ButtonInteraction) {
 			}).catch(() => null);
 		}
 
-		const transcriptFilename = `${sale.id}-${sale.offert.id}-${sale.offert.userId}-${sale.buyerId}.html`;
-
-		// @ts-expect-error
-		const transcript = await createTranscript(interaction.channel, {
-			returnType: ExportReturnType.Attachment,
-			filename: transcriptFilename,
+		const archived = await archiveTicket(client, {
+			channel: interaction.channel,
+			sale,
+			closedBy: `<@${interaction.user.id}> (${interaction.user.id})`,
+			amount: sale.amount,
 		});
 
-		const archiveChannel = client.channels.cache.get(
-			client.config.ticket_archive,
-		) as GuildTextBasedChannel;
-
-		if (!archiveChannel) {
+		if (!archived) {
 			return modal.editReply({
 				content: "Nie można znaleźć kanału archiwizacji!",
 			});
 		}
 
-		const hosting = await client.prisma.hostings.findFirst({
-			where: {
-				id: sale.offert.hostingId,
-			},
-		});
-
-		const seller: User | null =
-			client.users.cache.get(sale.offert.userId) ||
-			(await client.users.fetch(sale.offert.userId).catch(() => null));
 		const buyer: User | null =
 			client.users.cache.get(sale.buyerId) ||
 			(await client.users.fetch(sale.buyerId).catch(() => null));
-
-		const sellerInfo = seller
-			? `${seller.username} (<@${seller.id}>, ${seller.id})`
-			: `Nie znaleziono użytkownika (<@${sale.offert.userId}>, ${sale.offert.userId})`;
-		const buyerInfo = buyer
-			? `${buyer.username} (<@${buyer.id}>, ${buyer.id})`
-			: `Nie znaleziono użytkownika (<@${sale.buyerId}>, ${sale.buyerId})`;
-		const hostingInfo = hosting?.name ?? `ID ${sale.offert.hostingId}`;
-		const paymentMethod = sale.offert.paymentMethod || "Brak";
-
-		await archiveChannel.send({
-			flags: [MessageFlags.IsComponentsV2],
-			files: [transcript],
-			components: [
-				new ContainerBuilder()
-					.addTextDisplayComponents(
-						new TextDisplayBuilder().setContent(
-							`# Sprzedawca\nKonto: ${sellerInfo}`,
-						),
-					)
-					.addSeparatorComponents(
-						new SeparatorBuilder()
-							.setSpacing(SeparatorSpacingSize.Small)
-							.setDivider(true),
-					)
-					.addTextDisplayComponents(
-						new TextDisplayBuilder().setContent(
-							`# Kupujący\nKonto: ${buyerInfo}`,
-						),
-					)
-					.addSeparatorComponents(
-						new SeparatorBuilder()
-							.setSpacing(SeparatorSpacingSize.Small)
-							.setDivider(true),
-					)
-					.addTextDisplayComponents(
-						new TextDisplayBuilder().setContent(
-							`# Dodatkowe informacje\n**Zamknięte przez:** <@${interaction.user.id}> (${interaction.user.id})\n**Hosting:** ${hostingInfo}\n**Metoda płatności:** ${paymentMethod}\n**Kwota:** ${sale.amount}`,
-						),
-					)
-					.addSeparatorComponents(
-						new SeparatorBuilder()
-							.setSpacing(SeparatorSpacingSize.Small)
-							.setDivider(true),
-					)
-					.addTextDisplayComponents(
-						new TextDisplayBuilder().setContent("# Transkrypcja"),
-					)
-					.addFileComponents(
-						new FileBuilder().setURL(`attachment://${transcriptFilename}`),
-					),
-				new ActionRowBuilder<ButtonBuilder>().addComponents(
-					new ButtonBuilder()
-						.setLabel("Stwórz zgłoszenie")
-						.setStyle(ButtonStyle.Danger)
-						.setCustomId(`report_create_${sale.offert.userId}_${sale.buyerId}`),
-				),
-			],
-		});
 
 		await modal
 			.editReply({

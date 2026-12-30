@@ -11,6 +11,7 @@ import {
 	Guild,
 	IntentsBitField,
 	ModalSubmitInteraction,
+	Partials,
 } from "discord.js";
 import { ChannelType } from "discord-api-types/v10";
 import { CommandHandler } from "#handlers/CommandHandler";
@@ -55,6 +56,8 @@ export default class Ryneczek extends Client {
 				IntentsBitField.Flags.MessageContent,
 				IntentsBitField.Flags.DirectMessages,
 			],
+			// Without it, leaves of uncached members are not emitted
+			partials: [Partials.GuildMember],
 			allowedMentions: {
 				repliedUser: false,
 				users: [],
