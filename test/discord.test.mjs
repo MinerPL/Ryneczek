@@ -11,6 +11,7 @@ import { sendPanel } from "#utils/middleman/panel";
 import MiddlemanService from "#utils/middleman/service";
 import * as balance from "../dist/commands/moderation/balance.js";
 import * as transfer from "../dist/commands/moderation/transfer.js";
+import * as stats from "../dist/commands/user/stats.js";
 import { run as mail } from "../dist/events/agents/mail.js";
 import { run as click } from "../dist/interactions/mm.js";
 import { run as request } from "../dist/interactions/request.js";
@@ -482,4 +483,51 @@ test("a ban never closes a ticket while the middleman holds wPLN", async () => {
 		client.channels = channels;
 		client.users = users;
 	}
+});
+
+test("/stats sums only the user's own completed sales", async () => {
+	const user = "888888888888888888";
+	const run = async () => {
+		await stats.run(client, interaction(user));
+		return replies.at(-1);
+	};
+	assert.match(await run(), /Sprzedano: \*\*0 wPLN\*\* \(transakcje: 0\)/);
+
+	const { hostingId } = await prisma.offerts.findFirst();
+	const add = async (seller, buyerId, realCount, isDone = true) => {
+		const offert = await prisma.offerts.create({
+			data: {
+				messageId: "m",
+				channelId: "o",
+				userId: seller,
+				hostingId,
+				exchange: 2,
+				count: 100,
+				paymentMethod: "BLIK",
+				verifiedCount: false,
+				sold: true,
+			},
+		});
+		await prisma.sales.create({
+			data: {
+				offertId: offert.id,
+				buyerId,
+				amount: 999,
+				channelId: "stats",
+				isDone,
+				isClosed: true,
+				realCount,
+			},
+		});
+	};
+	await add(user, OTHER, 0.1);
+	await add(user, OTHER, 0.2);
+	await add(user, OTHER, 0); // closed before final amounts were stored
+	await add(user, OTHER, 70, false);
+	await add(OTHER, user, 25);
+	await add(OTHER, BUYER, 40);
+
+	const shown = await run();
+	assert.match(shown, /Sprzedano: \*\*0\.30 wPLN\*\* \(transakcje: 2\)/);
+	assert.match(shown, /Kupiono: \*\*25 wPLN\*\* \(transakcje: 1\)/);
 });
