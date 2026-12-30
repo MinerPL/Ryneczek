@@ -76,7 +76,56 @@ const render = (message) => {
 	return `${message.content ?? ""}${text}`;
 };
 const sent = [];
-const channel = { id: "chan", send: async (m) => sent.push(render(m)) };
+const BOT = "666666666666666666";
+/** Messages on the deal's channel, with their current buttons. */
+const posted = new Map();
+const post = (components) => {
+	const message = {
+		id: String(1000 + posted.size),
+		author: { id: BOT },
+		components,
+		edit: async (m) => {
+			message.components = m.components.map((c) => ({ toJSON: () => c }));
+		},
+	};
+	posted.set(message.id, message);
+	return message;
+};
+/** Maps button IDs on a message to whether they are disabled. */
+const buttonsOf = (message) =>
+	Object.fromEntries(
+		message.components
+			.map((c) => c.toJSON())
+			.flatMap((c) => c.components ?? [])
+			.flatMap((row) => row.components ?? [])
+			.map((b) => [
+				b.custom_id.replace(/^mm_|_\d+$/g, ""),
+				Boolean(b.disabled),
+			]),
+	);
+const requestMessage = () =>
+	post([
+		new ContainerBuilder().addActionRowComponents(
+			new ActionRowBuilder().addComponents(
+				new ButtonBuilder()
+					.setCustomId("close_ticket")
+					.setLabel("Zamknij kanał")
+					.setStyle(ButtonStyle.Secondary),
+				new ButtonBuilder()
+					.setCustomId("request_middleman")
+					.setLabel("Poproś o middlemana")
+					.setStyle(ButtonStyle.Secondary),
+			),
+		),
+	]);
+const channel = {
+	id: "1",
+	messages: { fetch: async () => posted },
+	send: async (m) => {
+		sent.push(render(m));
+		return post(m.components ?? []);
+	},
+};
 const notified = [];
 const notify = {
 	guild: { iconURL: () => "https://example.com/i.png" },
@@ -84,6 +133,7 @@ const notify = {
 };
 let modalValues = {};
 const client = {
+	user: { id: BOT },
 	prisma,
 	middleman: new MiddlemanService(prisma, { pshost: wallet }, ["pshost"]),
 	config: {
@@ -564,37 +614,79 @@ test("a hosting without an API only calls staff", async () => {
 			isDone: false,
 		},
 	});
-	const button = new ButtonBuilder()
-		.setCustomId("request_middleman")
-		.setLabel("Poproś o middlemana")
-		.setStyle(ButtonStyle.Secondary);
-	const row = new ActionRowBuilder().addComponents(button);
-	const container = new ContainerBuilder().addActionRowComponents(row);
 	const messages = [];
-	let edited;
+	const message = requestMessage();
 	await request(client, {
 		user: { id: BUYER },
 		member: { roles: { cache: new Map() } },
 		channelId: "ice",
 		customId: "request_middleman",
 		channel: { send: async (m) => messages.push(render(m)) },
-		message: {
-			components: [container],
-			edit: async (m) => {
-				edited = m;
-			},
-		},
+		message,
 		deferReply: async () => null,
 		editReply: async () => null,
 	});
 	assert.equal(messages.length, 1);
 	assert.match(messages[0], /Proces zakupu/);
 	assert.match(messages[0], new RegExp(`<@&${ROLE}>`));
-	assert.equal(edited.components[0].components[0].components[0].disabled, true);
+	assert.deepEqual(buttonsOf(message), {
+		close_ticket: false,
+		request_middleman: true,
+	});
 	assert.equal(
 		await prisma.middlemanDeals.count({ where: { saleId: sale.id } }),
 		0,
 	);
 	const updated = await prisma.sales.findUnique({ where: { id: sale.id } });
 	assert.equal(updated.middleman, true);
+});
+
+test("only the newest step has working buttons", async () => {
+	posted.clear();
+	const main = requestMessage();
+	const deal = {
+		id: 7,
+		channelId: "chan",
+		provider: "pshost",
+		automatic: true,
+		buyerId: BUYER,
+		sellerId: SELLER,
+		amount: 5000,
+		depositAmount: 5001,
+		price: 2500,
+	};
+	const step = async (state) => {
+		await sendPanel(client, { ...deal, state });
+		return [...posted.values()].at(-1);
+	};
+
+	const terms = await step("TERMS");
+	assert.deepEqual(buttonsOf(main), {
+		close_ticket: false,
+		request_middleman: true,
+	});
+	assert.deepEqual(buttonsOf(terms), { terms: false, cancel: false });
+
+	const review = await step("DEPOSIT_REVIEW");
+	assert.deepEqual(buttonsOf(terms), { terms: true, cancel: true });
+	const funded = await step("FUNDED");
+	assert.deepEqual(buttonsOf(review), {
+		depositok: true,
+		depositbad: true,
+		info: false,
+	});
+	assert.ok(Object.values(buttonsOf(funded)).every((disabled) => !disabled));
+
+	// After cancelling, the middleman can be requested again.
+	await step("CANCELLED");
+	assert.equal(buttonsOf(main).request_middleman, false);
+
+	// A Discord error must not stop the deal.
+	const { fetch } = channel.messages;
+	channel.messages.fetch = async () => {
+		throw new Error("Missing Access");
+	};
+	await step("PAID");
+	channel.messages.fetch = fetch;
+	assert.match(sent.at(-1), /potwierdzenie płatności/);
 });

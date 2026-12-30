@@ -3,7 +3,6 @@ import {
 	ButtonBuilder,
 	ButtonInteraction,
 	ButtonStyle,
-	ComponentType,
 	ContainerBuilder,
 	GuildMemberRoleManager,
 	MessageFlags,
@@ -14,6 +13,13 @@ import { findProvider } from "#utils/middleman/hostings";
 import { formatAmount, MAX_FEE, SAFE_METHODS } from "#utils/middleman/logic";
 import { sendPanel } from "#utils/middleman/panel";
 import { DealError } from "#utils/middleman/service";
+import { setButtons } from "#utils/setButtons";
+
+/** Staff should be called only once. */
+const disableRequest = (interaction: ButtonInteraction) =>
+	setButtons(interaction.message, (id) =>
+		id === "request_middleman" ? true : undefined,
+	).catch(() => null);
 
 /** Hostings without an API: an administrator does everything by hand. */
 async function requestManual(
@@ -38,27 +44,7 @@ async function requestManual(
 		data: { middleman: true },
 	});
 
-	// Staff should be called once, so the button is turned off.
-	const components = interaction.message.components.map((c) => c.toJSON());
-	for (const container of components) {
-		if (container.type !== ComponentType.Container) {
-			continue;
-		}
-		for (const row of container.components) {
-			if (row.type !== ComponentType.ActionRow) {
-				continue;
-			}
-			for (const button of row.components) {
-				if (
-					"custom_id" in button &&
-					button.custom_id === interaction.customId
-				) {
-					button.disabled = true;
-				}
-			}
-		}
-	}
-	await interaction.message.edit({ components }).catch(() => null);
+	await disableRequest(interaction);
 	return interaction.editReply("Administracja została wezwana.");
 }
 
@@ -107,6 +93,7 @@ export async function run(client: Ryneczek, interaction: ButtonInteraction) {
 			flags: MessageFlags.IsComponentsV2,
 			allowedMentions: { roles: [client.config.admin_role] },
 		});
+		await disableRequest(interaction);
 		return interaction.editReply("Administracja została wezwana.");
 	}
 
