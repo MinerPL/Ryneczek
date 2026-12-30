@@ -3,6 +3,7 @@ import {
 	ButtonBuilder,
 	ButtonInteraction,
 	ButtonStyle,
+	ComponentType,
 	ContainerBuilder,
 	GuildMemberRoleManager,
 	MessageFlags,
@@ -13,6 +14,53 @@ import { findProvider } from "#utils/middleman/hostings";
 import { formatAmount, MAX_FEE, SAFE_METHODS } from "#utils/middleman/logic";
 import { sendPanel } from "#utils/middleman/panel";
 import { DealError } from "#utils/middleman/service";
+
+/** Hostings without an API: an administrator does everything by hand. */
+async function requestManual(
+	client: Ryneczek,
+	interaction: ButtonInteraction,
+	saleId: number,
+) {
+	await interaction.channel.send({
+		components: [
+			new TextDisplayBuilder().setContent(`<@&${client.config.admin_role}>`),
+			new ContainerBuilder().addTextDisplayComponents(
+				new TextDisplayBuilder().setContent(
+					`<@${interaction.user.id}> chciałby przeprowadzić tę transakcję za pośrednictwem tzw. middlemana!\n\n**Proces zakupu**\n1. Obie strony potwierdzają chęć dokonania transakcji.\n2. Do zgłoszenia przypisywany jest administrator, który będzie pośredniczył płatność.\n3. Sprzedający przelewa środki na __konto podane przez administratora na tym kanale__.\n4. Po potwierdzeniu przez administratora, kupujący dokonuje płatności __bezpośrednio do sprzedawcy__.\n5. Sprzedawca potwierdza otrzymanie środków.\n6. Administrator przelewa środki na konto kupującego.\n\nJeżeli którakolwiek ze stron nie zgadza się na ten sposób przeprowadzenia płatności, należy zamknąć zgłoszenie.\n\n**Usługa Middleman jest w pełni darmowa!**`,
+				),
+			),
+		],
+		flags: MessageFlags.IsComponentsV2,
+		allowedMentions: { roles: [client.config.admin_role] },
+	});
+	await client.prisma.sales.update({
+		where: { id: saleId },
+		data: { middleman: true },
+	});
+
+	// Staff should be called once, so the button is turned off.
+	const components = interaction.message.components.map((c) => c.toJSON());
+	for (const container of components) {
+		if (container.type !== ComponentType.Container) {
+			continue;
+		}
+		for (const row of container.components) {
+			if (row.type !== ComponentType.ActionRow) {
+				continue;
+			}
+			for (const button of row.components) {
+				if (
+					"custom_id" in button &&
+					button.custom_id === interaction.customId
+				) {
+					button.disabled = true;
+				}
+			}
+		}
+	}
+	await interaction.message.edit({ components }).catch(() => null);
+	return interaction.editReply("Administracja została wezwana.");
+}
 
 export async function run(client: Ryneczek, interaction: ButtonInteraction) {
 	await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -34,21 +82,25 @@ export async function run(client: Ryneczek, interaction: ButtonInteraction) {
 		return interaction.editReply("Nie bierzesz udziału w tej transakcji!");
 	}
 
-	const provider = findProvider(sale.offert.hosting);
-	const methods = sale.offert.paymentMethod.split(",").map((m) => m.trim());
-	const problem = !provider
-		? "ten hosting nie jest obsługiwany automatycznie"
-		: !methods.some((m) => SAFE_METHODS.includes(m))
-			? `automatyczny middleman obsługuje tylko metody: ${SAFE_METHODS.join(", ")}`
-			: null;
+	if (await client.middleman.active(sale.channelId)) {
+		return interaction.editReply(
+			"Middleman został już uruchomiony na tym kanale.",
+		);
+	}
 
-	if (!provider || problem) {
+	const provider = findProvider(sale.offert.hosting);
+	if (!provider || !client.middleman.canAutomate(provider)) {
+		return requestManual(client, interaction, sale.id);
+	}
+
+	const methods = sale.offert.paymentMethod.split(",").map((m) => m.trim());
+	if (!methods.some((m) => SAFE_METHODS.includes(m))) {
 		await interaction.channel.send({
 			components: [
 				new TextDisplayBuilder().setContent(`<@&${client.config.admin_role}>`),
 				new ContainerBuilder().addTextDisplayComponents(
 					new TextDisplayBuilder().setContent(
-						`<@${interaction.user.id}> prosi o middlemana, ale ${problem}.\n\n**Nie wysyłajcie żadnych środków**, dopóki administrator nie przejmie tej transakcji.`,
+						`<@${interaction.user.id}> prosi o middlemana, ale automatyczny middleman obsługuje tylko metody: ${SAFE_METHODS.join(", ")}.\n\n**Nie wysyłajcie żadnych środków**, dopóki administrator nie przejmie tej transakcji.`,
 					),
 				),
 			],
@@ -59,7 +111,7 @@ export async function run(client: Ryneczek, interaction: ButtonInteraction) {
 	}
 
 	const choice = interaction.customId.split("_")[1];
-	if (client.middleman.canAutomate(provider) && choice === "middleman") {
+	if (choice === "middleman") {
 		const chargesFee = client.middleman.chargesFee(provider);
 		return interaction.editReply({
 			content: `## Wybierz middlemana\n🤖 **Automatyczny**: ${

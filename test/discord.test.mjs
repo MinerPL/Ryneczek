@@ -5,6 +5,12 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, test } from "node:test";
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import {
+	ActionRowBuilder,
+	ButtonBuilder,
+	ButtonStyle,
+	ContainerBuilder,
+} from "discord.js";
 import { authorization } from "#agents/skillhostApi";
 import { PrismaClient } from "#prisma";
 import { sendPanel } from "#utils/middleman/panel";
@@ -530,4 +536,65 @@ test("/stats sums only the user's own completed sales", async () => {
 	const shown = await run();
 	assert.match(shown, /Sprzedano: \*\*0\.30 wPLN\*\* \(transakcje: 2\)/);
 	assert.match(shown, /Kupiono: \*\*25 wPLN\*\* \(transakcje: 1\)/);
+});
+
+test("a hosting without an API only calls staff", async () => {
+	const hosting = await prisma.hostings.create({
+		data: { hosting_id: "icehost", name: "IceHost" },
+	});
+	const offert = await prisma.offerts.create({
+		data: {
+			messageId: "ice-m",
+			channelId: "ice-o",
+			userId: SELLER,
+			hostingId: hosting.id,
+			exchange: 2,
+			count: 100,
+			paymentMethod: "PayPal",
+			verifiedCount: false,
+			sold: false,
+		},
+	});
+	const sale = await prisma.sales.create({
+		data: {
+			offertId: offert.id,
+			buyerId: BUYER,
+			amount: 60,
+			channelId: "ice",
+			isDone: false,
+		},
+	});
+	const button = new ButtonBuilder()
+		.setCustomId("request_middleman")
+		.setLabel("Poproś o middlemana")
+		.setStyle(ButtonStyle.Secondary);
+	const row = new ActionRowBuilder().addComponents(button);
+	const container = new ContainerBuilder().addActionRowComponents(row);
+	const messages = [];
+	let edited;
+	await request(client, {
+		user: { id: BUYER },
+		member: { roles: { cache: new Map() } },
+		channelId: "ice",
+		customId: "request_middleman",
+		channel: { send: async (m) => messages.push(render(m)) },
+		message: {
+			components: [container],
+			edit: async (m) => {
+				edited = m;
+			},
+		},
+		deferReply: async () => null,
+		editReply: async () => null,
+	});
+	assert.equal(messages.length, 1);
+	assert.match(messages[0], /Proces zakupu/);
+	assert.match(messages[0], new RegExp(`<@&${ROLE}>`));
+	assert.equal(edited.components[0].components[0].components[0].disabled, true);
+	assert.equal(
+		await prisma.middlemanDeals.count({ where: { saleId: sale.id } }),
+		0,
+	);
+	const updated = await prisma.sales.findUnique({ where: { id: sale.id } });
+	assert.equal(updated.middleman, true);
 });

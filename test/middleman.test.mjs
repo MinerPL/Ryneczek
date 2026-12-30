@@ -348,9 +348,15 @@ test("an administrator's deal has no fee and staff check the deposit", async () 
 	const waiting = await service.acceptAsSeller(accepted, sellerTerms);
 	assert.equal((await service.checkDeposit(waiting)).status, "review");
 	assert.equal(await state(deal), "DEPOSIT_REVIEW");
-	await assert.rejects(async () =>
-		service.create(await newSale(), "icehost", "x", true),
-	);
+});
+
+test("hostings without an API never get a deal in the bot", async () => {
+	for (const provider of ["icehost", "ivhost", "pukawka"]) {
+		for (const automatic of [true, false]) {
+			const sale = await newSale();
+			await assert.rejects(service.create(sale, provider, "x", automatic));
+		}
+	}
 });
 
 test("equal payouts run one after another", async () => {
