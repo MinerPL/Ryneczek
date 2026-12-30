@@ -186,7 +186,7 @@ Twoje pozostale oferty: ${userOfferts.map((o) => `<#${o.channelId}>`).join(", ")
 		)
 		.addTextDisplayComponents(
 			new TextDisplayBuilder().setContent(
-				"**Pamiętaj!** Middleman działa na prywatnym kanale zakupu. Pomoc administratora jest darmowa, a automatyczny middleman może doliczyć sprzedającemu do 0.15 wPLN opłaty, zapewniając bezpieczeństwo dokonywanej transakcji.",
+				"**Pamiętaj!** Middleman działa na prywatnym kanale zakupu. Pomoc administratora jest darmowa, a automatyczny middleman (tylko psHost i SkillHost) może doliczyć sprzedającemu do 0.15 wPLN opłaty, zapewniając bezpieczeństwo dokonywanej transakcji.",
 			),
 		);
 

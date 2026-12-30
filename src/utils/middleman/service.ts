@@ -186,16 +186,16 @@ export default class MiddlemanService {
 				throw new DealError("Middleman został już uruchomiony na tym kanale.");
 			}
 
-			const hasApi = this.canAutomate(provider);
-			if (automatic && !hasApi) {
-				throw new DealError("Automatyczny middleman jest teraz niedostępny.");
+			// Other hostings are handled by staff, without a deal in the bot.
+			if (!this.canAutomate(provider)) {
+				throw new DealError("Ten hosting nie obsługuje middlemana w bocie.");
 			}
 			const uniqueAmount = automatic && this.chargesFee(provider);
 			const base = toGrosze(sale.amount);
 			let depositAmount: number | null = base;
 
 			// Grosze are reserved for the fee, so they always identify one deal.
-			if (hasApi && base % 100 !== 0) {
+			if (base % 100 !== 0) {
 				throw new DealError("Kwota transakcji musi być pełną liczbą wPLN.");
 			}
 
@@ -229,11 +229,9 @@ export default class MiddlemanService {
 			if (depositAmount <= 0) {
 				throw new DealError("Nieprawidłowa kwota transakcji.");
 			}
-			if (hasApi) {
-				// Both the payout and a refund with the fee must be possible.
-				this.checkLimits(provider, base);
-				this.checkLimits(provider, depositAmount);
-			}
+			// Both the payout and a refund with the fee must be possible.
+			this.checkLimits(provider, base);
+			this.checkLimits(provider, depositAmount);
 
 			const deal = await this.prisma.middlemanDeals.create({
 				data: {

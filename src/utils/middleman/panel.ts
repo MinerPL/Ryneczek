@@ -3,6 +3,7 @@ import {
 	ButtonBuilder,
 	ButtonStyle,
 	ContainerBuilder,
+	Message,
 	MessageFlags,
 	TextChannel,
 	TextDisplayBuilder,
@@ -11,6 +12,7 @@ import Ryneczek from "#client";
 import type { MiddlemanDeals } from "#prisma";
 import { HOSTINGS, Provider } from "#utils/middleman/hostings";
 import { formatAmount, payoutAmount } from "#utils/middleman/logic";
+import { setButtons } from "#utils/setButtons";
 
 type ButtonSpec = [action: string, label: string, style?: ButtonStyle];
 
@@ -156,6 +158,47 @@ export async function dealChannel(client: Ryneczek, deal: MiddlemanDeals) {
 		.catch(() => null)) as TextChannel | null;
 }
 
+/** Turns off the buttons of earlier steps and the request button. */
+async function retirePanels(
+	client: Ryneczek,
+	channel: TextChannel,
+	deal: MiddlemanDeals,
+	current: Message,
+) {
+	// The request button is in the first messages, the last panel in the newest.
+	const pages = await Promise.all([
+		channel.messages.fetch({ after: channel.id, limit: 10 }),
+		channel.messages.fetch({ before: current.id, limit: 100 }),
+	]);
+	const older = new Map(
+		pages
+			.flatMap((page) => [...page.values()])
+			.filter(
+				(m) =>
+					m.author.id === client.user.id && BigInt(m.id) < BigInt(current.id),
+			)
+			.map((m) => [m.id, m]),
+	);
+	const results = await Promise.allSettled(
+		[...older.values()].map((message) =>
+			setButtons(message, (id) => {
+				if (id === "request_middleman") {
+					// A cancelled deal can be started again.
+					return deal.state !== "CANCELLED";
+				}
+				// Staff can still read the details of earlier steps.
+				return id.startsWith("mm_") && !id.startsWith("mm_info_")
+					? true
+					: undefined;
+			}),
+		),
+	);
+	const failed = results.find((r) => r.status === "rejected");
+	if (failed) {
+		throw failed.reason;
+	}
+}
+
 export async function sendPanel(client: Ryneczek, deal: MiddlemanDeals) {
 	const channel = await dealChannel(client, deal);
 	if (!channel) {
@@ -173,7 +216,7 @@ export async function sendPanel(client: Ryneczek, deal: MiddlemanDeals) {
 	if (actions.length) {
 		container.addActionRowComponents(buttons(deal.id, actions));
 	}
-	await channel.send({
+	const message = await channel.send({
 		components: [new TextDisplayBuilder().setContent(ping), container],
 		flags: MessageFlags.IsComponentsV2,
 		allowedMentions: {
@@ -181,4 +224,8 @@ export async function sendPanel(client: Ryneczek, deal: MiddlemanDeals) {
 			roles: [client.config.admin_role],
 		},
 	});
+	// Old buttons are rejected anyway, so this must not stop the deal.
+	await retirePanels(client, channel, deal, message).catch((error) =>
+		console.error(`Middleman #${deal.id}: old buttons not disabled:`, error),
+	);
 }
